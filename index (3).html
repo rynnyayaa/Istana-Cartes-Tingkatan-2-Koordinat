@@ -1,0 +1,2341 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Istana Cartes — Permainan 3D Fun Fair Matematik Tingkatan 2 (DSKP 7.1.4)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --magenta: #ff2e93;
+      --magenta-dark: #c4166b;
+      --cyan: #00d2ff;
+      --cyan-dark: #0095b8;
+      --lemon: #ffe600;
+      --purple: #9b5de5;
+      --turquoise: #1ee39b;
+      --white: #ffffff;
+      --ink: #252525;
+      --muted: #555178;
+      --border: 3px solid #252525;
+      --shadow: 5px 5px 0px #252525;
+      --shadow-sm: 3px 3px 0px #252525;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background: #8be4ff;
+      user-select: none;
+    }
+
+    #canvas3dContainer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    #canvas3dContainer canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      pointer-events: none;
+    }
+
+    /* Bidikan (Crosshair) ringan di tengah skrin */
+    .crosshair {
+      position: fixed;
+      top: 48%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 28px;
+      height: 28px;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .ch-ring {
+      position: absolute;
+      inset: 0;
+      border: 2.5px solid var(--white);
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px var(--ink);
+    }
+    .ch-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      transform: translate(-50%, -50%);
+      background: var(--magenta);
+      border-radius: 50%;
+    }
+
+    @keyframes bounceIn {
+      0% { transform: scale(0.92) translateY(12px); opacity: 0; }
+      70% { transform: scale(1.02) translateY(-3px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .bounce-in {
+      animation: bounceIn 0.38s cubic-bezier(0.22, 1.25, 0.36, 1);
+    }
+
+    /* =========================================================================
+       BAR HEADER ARKED (SOALAN X/15 • TAJUK ISTANA CARTES • TIKET • MARKAH • MASA)
+       ========================================================================= */
+    .hud-header {
+      position: fixed;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+
+    .hud-pill {
+      background: rgba(255, 255, 255, 0.96);
+      border: 2.5px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      border-radius: 999px;
+      padding: 5px 13px;
+      font-size: 0.84rem;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .pill-gold { background: #fff6b3; }
+    .pill-ticket { background: #ffe4f2; }
+    .pill-cyan { background: #d6f7ff; }
+    .pill-purple { background: #ede0ff; }
+
+    .castle-emblem {
+      background: linear-gradient(135deg, #ff2e93, #9b5de5);
+      color: var(--white);
+      border: 3px solid var(--lemon);
+      box-shadow: var(--shadow-sm);
+      border-radius: 999px;
+      padding: 6px 18px;
+      font-weight: 900;
+      font-size: 1rem;
+      letter-spacing: 0.6px;
+      text-shadow: 1.5px 1.5px 0 #252525;
+      pointer-events: auto;
+    }
+
+    .btn-sound {
+      background: var(--white);
+      border: 2.5px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-weight: 900;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .btn-sound:hover { background: var(--lemon); }
+
+    /* =========================================================================
+       HUD SOALAN (KIRI ATAS) & GRAF CARTES (KANAN ATAS) — TIDAK MENGHALANG 3D
+       ========================================================================= */
+    .question-hud {
+      position: fixed;
+      top: 58px;
+      left: 12px;
+      right: 12px;
+      z-index: 15;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .q-panel {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 395px;
+      background: rgba(255, 252, 240, 0.96);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 20px;
+      padding: 12px 14px;
+    }
+
+    .q-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .q-badge {
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.74rem;
+      font-weight: 900;
+    }
+    .b-easy { background: var(--cyan); }
+    .b-med { background: var(--lemon); }
+    .b-hard { background: var(--magenta); color: var(--white); }
+    .b-hint { background: #ede0ff; cursor: pointer; }
+
+    .q-banner-strip {
+      background: linear-gradient(90deg, #ff2e93, #ff6bb5);
+      color: var(--white);
+      border: 2px solid var(--ink);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.82rem;
+      font-weight: 900;
+      margin-bottom: 7px;
+      text-align: center;
+    }
+
+    .q-prompt {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+      line-height: 1.42;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .q-options-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .opt-btn {
+      background: var(--white);
+      border: 2px solid var(--ink);
+      border-radius: 12px;
+      padding: 7px 9px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 2px 2px 0 var(--ink);
+      transition: transform 0.1s ease, background 0.12s ease;
+    }
+    .opt-btn:hover:not(:disabled) {
+      background: var(--lemon);
+      transform: translateY(-1px);
+    }
+    .opt-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .q-sub-tip {
+      margin: 7px 0 0;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .graph-panel {
+      pointer-events: auto;
+      width: 245px;
+      background: rgba(255, 252, 240, 0.96);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      border-radius: 20px;
+      padding: 10px 12px;
+    }
+
+    .graph-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.82rem;
+      font-weight: 900;
+    }
+
+    .scale-tag {
+      background: var(--lemon);
+      border: 1.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.7rem;
+    }
+
+    #cartesGraph {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 2px solid var(--ink);
+      border-radius: 12px;
+      background: var(--white);
+    }
+
+    @media (max-width: 820px) {
+      .question-hud {
+        flex-direction: column;
+        top: 96px;
+        max-height: calc(100vh - 230px);
+        overflow-y: auto;
+      }
+      .q-panel, .graph-panel {
+        max-width: 100%;
+        width: 100%;
+      }
+      .graph-panel {
+        max-width: 240px;
+      }
+    }
+
+    /* =========================================================================
+       KAWALAN PERGERAKAN WATAK DI BAHAGIAN BAWAH SKRIN
+       - Bawah Kiri: 4 Butang Anak Panah (Atas/Bawah/Kiri/Kanan)
+       - Bawah Tengah: Bar Pintas Kedai Fun Fair (Pilihan / Tidak Wajib)
+       - Bawah Kanan: Butang JALAN / WALK Besar
+       ========================================================================= */
+    .bottom-controls {
+      position: fixed;
+      bottom: 14px;
+      left: 16px;
+      right: 16px;
+      z-index: 22;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    /* D-Pad 4 Anak Panah di Bawah Kiri */
+    .dpad-wrap {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 2.5px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      border-radius: 22px;
+      padding: 8px 10px;
+      backdrop-filter: blur(3px);
+    }
+
+    .dpad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(2, 44px);
+      gap: 5px;
+      align-items: center;
+      justify-items: center;
+    }
+
+    .arrow-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      border: 2.5px solid var(--ink);
+      background: var(--white);
+      box-shadow: 2px 2px 0 var(--ink);
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--magenta-dark);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .arrow-btn:active, .arrow-btn.pressed {
+      background: var(--lemon);
+      transform: translate(1px, 1px);
+    }
+    .btn-up { grid-column: 2; grid-row: 1; }
+    .btn-left { grid-column: 1; grid-row: 2; }
+    .btn-down { grid-column: 2; grid-row: 2; }
+    .btn-right { grid-column: 3; grid-row: 2; }
+
+    .dpad-label {
+      font-size: 0.72rem;
+      font-weight: 900;
+      color: var(--ink);
+    }
+
+    /* Bar Kedai Pantas (Tidak Wajib) di Tengah Bawah */
+    .shop-quick-strip {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      max-width: 520px;
+      background: rgba(255, 255, 255, 0.88);
+      border: 2.5px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      border-radius: 18px;
+      padding: 7px 10px;
+    }
+
+    .shop-chip {
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
+      font-weight: 900;
+      cursor: pointer;
+      background: #fff9db;
+      color: var(--ink);
+      transition: transform 0.1s ease;
+    }
+    .shop-chip:hover {
+      background: var(--cyan);
+      transform: translateY(-2px);
+    }
+
+    /* Butang WALK / JALAN Besar di Bawah Kanan */
+    .walk-btn {
+      pointer-events: auto;
+      width: 96px;
+      height: 96px;
+      border-radius: 26px;
+      border: 3.5px solid var(--ink);
+      background: linear-gradient(180deg, #ff5ca8, #ff2e93);
+      color: var(--white);
+      box-shadow: 5px 5px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      touch-action: none;
+      transition: transform 0.1s ease, background 0.12s ease;
+    }
+    .walk-btn:active, .walk-btn.pressed {
+      background: linear-gradient(180deg, #ffe600, #f5b400);
+      color: var(--ink);
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+    .walk-icon {
+      font-size: 1.8rem;
+      line-height: 1;
+    }
+    .walk-text {
+      font-size: 0.86rem;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+    }
+    .walk-sub {
+      font-size: 0.65rem;
+      font-weight: 800;
+      opacity: 0.92;
+    }
+
+    @media (max-width: 720px) {
+      .shop-quick-strip {
+        display: none;
+      }
+      .walk-btn {
+        width: 82px;
+        height: 82px;
+      }
+    }
+
+    /* =========================================================================
+       SKRIN TINDANAN (MUKA DEPAN, KEDAI INTERAKTIF, POP-UP MAKLUM BALAS, FINALE)
+       ========================================================================= */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-y: auto;
+      background: rgba(24, 18, 52, 0.55);
+      backdrop-filter: blur(4px);
+    }
+    .overlay-screen.active {
+      display: flex;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 720px;
+      background: var(--white);
+      border: var(--border);
+      box-shadow: 7px 7px 0 var(--ink);
+      border-radius: 24px;
+      padding: 22px 24px;
+      margin: auto;
+    }
+
+    .eyebrow {
+      margin: 0 0 4px;
+      font-size: 0.8rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      color: var(--magenta-dark);
+    }
+
+    .main-title {
+      margin: 0 0 8px;
+      font-size: clamp(1.9rem, 4.5vw, 2.7rem);
+      line-height: 1.08;
+      text-shadow: 3px 3px 0 var(--lemon);
+    }
+
+    .subtitle {
+      margin: 0 0 14px;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+
+    .level-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 600px) {
+      .level-pills { grid-template-columns: 1fr; }
+    }
+    .lvl-card {
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    /* Borang Maklumat Murid — Spesifikasi Warna Tepat */
+    .student-form {
+      background: #fff9fc;
+      border: 2.5px dashed var(--ink);
+      border-radius: 18px;
+      padding: 14px 16px;
+    }
+    .student-form h2 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field-group label {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: #252525;
+    }
+    .field-group input {
+      width: 100%;
+      background: #FFFFFF;
+      border: 2px solid #BDBDBD;
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #252525;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .field-group input::placeholder {
+      color: #A6A6A6;
+      opacity: 1;
+    }
+    .field-group input:focus::placeholder {
+      color: transparent;
+    }
+    .field-group input:focus {
+      outline: none;
+      border-color: var(--magenta);
+      box-shadow: 0 0 0 3px rgba(255, 46, 147, 0.2);
+    }
+
+    .form-error {
+      margin: 8px 0 0;
+      color: #c62828;
+      font-size: 0.84rem;
+      font-weight: 800;
+    }
+
+    .btn {
+      border: 2.5px solid var(--ink);
+      border-radius: 15px;
+      padding: 11px 20px;
+      font-size: 0.96rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 var(--ink);
+      transition: transform 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+    .btn-primary { background: var(--magenta); color: var(--white); }
+    .btn-cyan { background: var(--cyan); color: var(--ink); }
+    .btn-lemon { background: var(--lemon); color: var(--ink); }
+    .btn-mint { background: var(--turquoise); color: var(--ink); }
+    .btn-block { width: 100%; }
+
+    /* Modal Maklum Balas & Kedai Fun Fair */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(18, 16, 40, 0.62);
+      backdrop-filter: blur(4px);
+    }
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 470px;
+      background: var(--white);
+      border: 3.5px solid var(--ink);
+      box-shadow: 7px 7px 0 var(--ink);
+      border-radius: 22px;
+      padding: 20px 22px;
+    }
+
+    .modal-header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .close-x {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid var(--ink);
+      background: #ffe4f2;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .hint-box {
+      background: #fff9db;
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      line-height: 1.48;
+      margin: 10px 0 14px;
+    }
+
+    /* Roda Lucky Spin & Permainan Mini */
+    .wheel-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin: 10px 0;
+    }
+    .wheel-disc {
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      border: 4px solid var(--ink);
+      background: conic-gradient(
+        #ff2e93 0deg 60deg,
+        #ffe600 60deg 120deg,
+        #00d2ff 120deg 180deg,
+        #9b5de5 180deg 240deg,
+        #1ee39b 240deg 300deg,
+        #ff9f1c 300deg 360deg
+      );
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 4px 4px 0 var(--ink);
+      transition: transform 2.2s cubic-bezier(0.15, 0.85, 0.25, 1);
+    }
+    .wheel-center {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: var(--white);
+      border: 3px solid var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 0.78rem;
+    }
+
+    .mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .mini-item-btn {
+      border: 2.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 14px 8px;
+      font-size: 1.5rem;
+      font-weight: 900;
+      background: #fff9db;
+      box-shadow: 3px 3px 0 var(--ink);
+      cursor: pointer;
+    }
+    .mini-item-btn:hover { background: var(--cyan); }
+
+    /* Grand Finale */
+    .finale-badge {
+      display: inline-block;
+      background: linear-gradient(90deg, #ffe600, #ff9f1c);
+      border: 3px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      border-radius: 999px;
+      padding: 8px 20px;
+      font-size: 1.15rem;
+      font-weight: 900;
+      margin: 8px 0 12px;
+    }
+    .stats-trio {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 12px 0;
+    }
+    @media (max-width: 560px) {
+      .stats-trio { grid-template-columns: 1fr; }
+    }
+    .stat-card {
+      background: #f0fbff;
+      border: 2.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 10px;
+      text-align: center;
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+    .stat-card span {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .stat-card strong {
+      display: block;
+      font-size: 1.35rem;
+      color: var(--magenta-dark);
+      margin-top: 3px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Kanvas 3D Fun Fair & Istana Cartes -->
+  <div id="canvas3dContainer" aria-label="Dunia 3D Fun Fair Istana Cartes"></div>
+
+  <!-- Kanvas Confetti untuk Grand Finale -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Crosshair Shooting Gallery -->
+  <div id="crosshair" class="crosshair" hidden aria-hidden="true">
+    <span class="ch-ring"></span>
+    <span class="ch-dot"></span>
+  </div>
+
+  <!-- =========================================================================
+       BAR HEADER ARKED (SOALAN X/15 • ISTANA CARTES • TIKET • MARKAH • MASA)
+       ========================================================================= -->
+  <header id="gameHeader" class="hud-header" hidden>
+    <div class="hud-group">
+      <div class="hud-pill pill-gold">⭐ <span id="hudQuestionCounter">SOALAN 1/15</span></div>
+      <div class="hud-pill pill-cyan">👤 <span id="hudStudentTag">Murid</span></div>
+    </div>
+
+    <div class="castle-emblem">🏰 ISTANA CARTES</div>
+
+    <div class="hud-group">
+      <div class="hud-pill pill-ticket" title="Second Chance Ticket">🎟️ TIKET x <span id="hudTickets">0</span></div>
+      <div class="hud-pill pill-gold">🏆 MARKAH: <span id="hudScore">0</span></div>
+      <div class="hud-pill pill-purple">⏱️ <span id="hudTimer">00:00</span></div>
+      <button type="button" id="btnSoundToggle" class="btn-sound" aria-label="Togol Bunyi">🔊</button>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       HUD SOALAN MATEMATIK (KIRI ATAS) & GRAF CARTES (KANAN ATAS)
+       ========================================================================= -->
+  <section id="questionHud" class="question-hud" hidden>
+    <div class="q-panel">
+      <div class="q-meta-row">
+        <span id="qBadgeLevel" class="q-badge b-easy">Aras 1: Mudah (+10)</span>
+        <button type="button" id="btnShowHint" class="q-badge b-hint">💡 Petunjuk</button>
+      </div>
+      <div id="qBannerTitle" class="q-banner-strip">Jarak antara dua titik berikut ialah?</div>
+      <p id="qPrompt" class="q-prompt"></p>
+      <div id="qOptionsGrid" class="q-options-grid"></div>
+      <p class="q-sub-tip">🎯 Jawab betul = 1 tembakan di Shooting Gallery! Klik mana-mana kedai di kiri/kanan untuk teroka (pilihan).</p>
+    </div>
+
+    <div class="graph-panel">
+      <div class="graph-top">
+        <span>📐 Satah Cartes</span>
+        <span id="graphScaleNote" class="scale-tag">Skala: 1 unit</span>
+      </div>
+      <canvas id="cartesGraph" width="230" height="230" aria-label="Graf Koordinat Cartes"></canvas>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       KAWALAN PERGERAKAN WATAK DI BAHAGIAN BAWAH SKRIN
+       - Bawah Kiri: 4 Butang Anak Panah
+       - Bawah Tengah: Pintasan Kedai Fun Fair
+       - Bawah Kanan: Butang JALAN / WALK Besar
+       ========================================================================= -->
+  <div id="bottomControls" class="bottom-controls" hidden>
+    <!-- Bawah Kiri: 4 Butang Anak Panah -->
+    <div class="dpad-wrap" aria-label="Kawalan Arah Watak">
+      <div class="dpad-grid">
+        <button type="button" id="btnMoveUp" class="arrow-btn btn-up" aria-label="Ke Hadapan">▲</button>
+        <button type="button" id="btnMoveLeft" class="arrow-btn btn-left" aria-label="Ke Kiri">◀</button>
+        <button type="button" id="btnMoveDown" class="arrow-btn btn-down" aria-label="Ke Belakang">▼</button>
+        <button type="button" id="btnMoveRight" class="arrow-btn btn-right" aria-label="Ke Kanan">▶</button>
+      </div>
+      <span class="dpad-label">Kawal Arah</span>
+    </div>
+
+    <!-- Pintasan Kedai Interaktif (Pilihan / Tidak Wajib) -->
+    <div class="shop-quick-strip" aria-label="Kedai Fun Fair">
+      <button type="button" class="shop-chip" data-shop="ticket">🎟️ Ticket Booth</button>
+      <button type="button" class="shop-chip" data-shop="candy">🍭 Candy Corner</button>
+      <button type="button" class="shop-chip" data-shop="mystery">🎁 Mystery Box</button>
+      <button type="button" class="shop-chip" data-shop="shooting">🎯 Shooting Gallery</button>
+      <button type="button" class="shop-chip" data-shop="spin">🎡 Lucky Spin</button>
+      <button type="button" class="shop-chip" data-shop="photo">📸 Photo Booth</button>
+      <button type="button" class="shop-chip" data-shop="balloon">🎈 Balloon Pop</button>
+      <button type="button" class="shop-chip" data-shop="ring">⭕ Ring Toss</button>
+      <button type="button" class="shop-chip" data-shop="duck">🦆 Duck Fishing</button>
+    </div>
+
+    <!-- Bawah Kanan: Butang WALK / JALAN Besar -->
+    <button type="button" id="btnWalk" class="walk-btn" aria-label="Jalan ke Hadapan">
+      <span class="walk-icon">👣</span>
+      <span class="walk-text">JALAN</span>
+      <span class="walk-sub">WALK</span>
+    </button>
+  </div>
+
+  <!-- =========================================================================
+       SKRIN 1: MUKA DEPAN & BORANG MAKLUMAT MURID
+       ========================================================================= -->
+  <section id="screenIntro" class="overlay-screen active">
+    <div class="card bounce-in">
+      <p class="eyebrow">🎪 Karnival Matematik Tingkatan 2 • KSSM DSKP 7.1.4</p>
+      <h1 class="main-title">🏰 ISTANA CARTES</h1>
+      <p class="subtitle">
+        Teroka <strong>3D Fun Fair</strong>, hitung <strong>jarak antara dua titik dalam sistem koordinat Cartes</strong>, tembak sasaran di <strong>Shooting Gallery</strong>, kumpul <strong>Second Chance Ticket</strong>, dan takluki <strong>Grand Finale Istana Cartes</strong>!
+      </p>
+
+      <div class="level-pills">
+        <div class="lvl-card" style="background:#d6f7ff;">
+          <strong>Aras 1: Mudah</strong><br />5 Soalan • +10 Markah
+        </div>
+        <div class="lvl-card" style="background:#fff6b3;">
+          <strong>Aras 2: Sederhana</strong><br />5 Soalan • +15 Markah
+        </div>
+        <div class="lvl-card" style="background:#ffe4f2;">
+          <strong>Aras 3: Sukar</strong><br />5 Soalan • +20 Markah
+        </div>
+      </div>
+
+      <form id="studentForm" class="student-form" novalidate>
+        <h2>Maklumat Murid</h2>
+        <div class="form-grid">
+          <div class="field-group">
+            <label for="inputNama">Nama Penuh</label>
+            <input type="text" id="inputNama" placeholder="Contoh: Zairyn" required />
+          </div>
+          <div class="field-group">
+            <label for="inputKelas">Nama Kelas</label>
+            <input type="text" id="inputKelas" placeholder="Contoh: 2 Bestari" required />
+          </div>
+          <div class="field-group">
+            <label for="inputSekolah">Nama Sekolah</label>
+            <input type="text" id="inputSekolah" placeholder="Contoh: SMK Tanjong Malim" required />
+          </div>
+        </div>
+        <p id="formError" class="form-error" hidden>Sila lengkapkan Nama Penuh, Nama Kelas, dan Nama Sekolah.</p>
+
+        <div style="margin-top: 14px; text-align: center;">
+          <button type="submit" class="btn btn-primary">🎪 Masuk ke Fun Fair Istana Cartes!</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       POP-UP MODAL MAKLUM BALAS JAWAPAN (BETUL / SALAH + PETUNJUK + SECOND CHANCE TICKET)
+       ========================================================================= -->
+  <div id="modalFeedback" class="modal-backdrop" hidden>
+    <div class="modal-card bounce-in" role="dialog" aria-modal="true">
+      <div class="modal-header-bar">
+        <span id="fbTag" class="q-badge b-easy">KEPUTUSAN</span>
+      </div>
+      <h2 id="fbHeading" style="margin: 0 0 6px; font-size: 1.35rem;"></h2>
+      <p id="fbBody" style="margin: 0 0 8px; font-weight: 700; font-size: 0.92rem;"></p>
+      <div id="fbDetailBox" class="hint-box"></div>
+      <button type="button" id="btnFbAction" class="btn btn-mint btn-block">Teruskan</button>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       POP-UP MODAL INTERAKSI KEDAI FUN FAIR & PERMAINAN MINI
+       ========================================================================= -->
+  <div id="modalShop" class="modal-backdrop" hidden>
+    <div class="modal-card bounce-in" role="dialog" aria-modal="true">
+      <div class="modal-header-bar">
+        <span id="shopBadge" class="q-badge b-med">KEDAI FUN FAIR</span>
+        <button type="button" id="btnCloseShop" class="close-x" aria-label="Tutup">✕</button>
+      </div>
+      <h2 id="shopTitle" style="margin: 0 0 6px; font-size: 1.3rem;"></h2>
+      <div id="shopContent" style="font-size: 0.9rem; line-height: 1.5;"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       SKRIN GRAND FINALE DI ISTANA CARTES (SELEPAS 15 SOALAN SELESAI)
+       ========================================================================= -->
+  <section id="screenFinale" class="overlay-screen" hidden>
+    <div class="card bounce-in" style="text-align: center;">
+      <p class="eyebrow">🎆 PERAYAAN PUNCAK KARNIVAL MATEMATIK 🎆</p>
+      <h1 class="main-title">🏰 GRAND FINALE ISTANA CARTES</h1>
+      <div class="finale-badge">👑 Master of Coordinates</div>
+      <p id="finaleStoryText" class="subtitle"></p>
+
+      <div style="background:#fff9fc; border:2px solid #252525; border-radius:14px; padding:8px 12px; font-size:0.88rem; font-weight:800; margin-bottom:10px;">
+        👤 <span id="finNama">-</span> • 🏫 <span id="finKelas">-</span> • <span id="finSekolah">-</span>
+      </div>
+
+      <div class="stats-trio">
+        <div class="stat-card">
+          <span>Jumlah Markah</span>
+          <strong id="finScore">0</strong>
+        </div>
+        <div class="stat-card">
+          <span>Bilangan Jawapan Betul</span>
+          <strong id="finCorrect">0 / 15</strong>
+        </div>
+        <div class="stat-card">
+          <span>Jumlah Tiket Terkumpul</span>
+          <strong id="finTickets">0 🎟️</strong>
+        </div>
+      </div>
+
+      <p id="finDuration" style="font-size:0.84rem; font-weight:800; color:#555178; margin: 6px 0 14px;"></p>
+
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+        <button type="button" id="btnConfettiAgain" class="btn btn-lemon">🎉 Raikan Confetti!</button>
+        <button type="button" id="btnRestartAll" class="btn btn-cyan">🔄 Main Semula</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    /* =========================================================================
+       1. SISTEM BUNYI WEB AUDIO API
+       ========================================================================= */
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+      function getCtx() {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) ctx = new AC();
+        }
+        if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+        return ctx;
+      }
+      function beep(freq, dur, type = "triangle", delay = 0, vol = 0.12) {
+        if (!enabled) return;
+        const c = getCtx();
+        if (!c) return;
+        const t = c.currentTime + delay;
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.connect(g);
+        g.connect(c.destination);
+        o.start(t);
+        o.stop(t + dur + 0.02);
+      }
+      return {
+        toggle() { enabled = !enabled; return enabled; },
+        click() { beep(560, 0.07, "sine", 0, 0.09); },
+        shoot() { beep(780, 0.08, "sine", 0, 0.11); beep(420, 0.12, "triangle", 0.05, 0.1); },
+        hit() { beep(210, 0.09, "square", 0, 0.11); },
+        correct() {
+          beep(587.33, 0.11, "triangle", 0, 0.14);
+          beep(783.99, 0.11, "triangle", 0.09, 0.14);
+          beep(1046.5, 0.22, "triangle", 0.18, 0.16);
+        },
+        wrong() {
+          beep(300, 0.15, "sawtooth", 0, 0.1);
+          beep(235, 0.22, "sawtooth", 0.13, 0.1);
+        },
+        fanfare() {
+          beep(523.25, 0.12, "triangle", 0, 0.15);
+          beep(659.25, 0.12, "triangle", 0.11, 0.15);
+          beep(783.99, 0.12, "triangle", 0.22, 0.15);
+          beep(1046.5, 0.35, "triangle", 0.33, 0.18);
+        }
+      };
+    })();
+
+    /* =========================================================================
+       2. BANK 15 SOALAN DSKP 7.1.4 (5 MUDAH • 5 SEDERHANA • 5 SUKAR)
+       ========================================================================= */
+    const QUESTIONS = [
+      // --- ARAS 1: MUDAH (5 SOALAN • +10 MARKAH) ---
+      {
+        level: 1, levelLabel: "Aras 1: Mudah (+10)", points: 10,
+        banner: "Laluan Gerai Tiket ke Candy Corner",
+        prompt: "Pada satah Cartes, Ticket Booth berada di A(-3, 2) dan Candy Corner di B(4, 2). Hitung jarak di antara dua gerai tersebut.",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "A(-3,2)", x: -3, y: 2, c: "#ff2e93" }, { label: "B(4,2)", x: 4, y: 2, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["7 unit", "1 unit", "5 unit", "6 unit"],
+        answer: 0,
+        hint: "Perhatikan kedua-dua titik mempunyai koordinat-y yang sama (y = 2). Tolakkan koordinat-x yang lebih kecil daripada yang lebih besar.",
+        solution: "Koordinat-y sama (2). Jarak mengufuk AB = 4 − (−3) = 7 unit."
+      },
+      {
+        level: 1, levelLabel: "Aras 1: Mudah (+10)", points: 10,
+        banner: "Menara Belon ke Gerai Shooting Gallery",
+        prompt: "Titik P(2, -1) dan Q(2, 5) diplotkan pada peta karnival. Berapakah jarak mencancang PQ?",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "P(2,-1)", x: 2, y: -1, c: "#ff2e93" }, { label: "Q(2,5)", x: 2, y: 5, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["6 unit", "4 unit", "5 unit", "7 unit"],
+        answer: 0,
+        hint: "Koordinat-x kedua-dua titik adalah sama (x = 2). Hitung beza antara koordinat-y: 5 − (−1).",
+        solution: "Koordinat-x sama (2). Jarak mencancang PQ = 5 − (−1) = 6 unit."
+      },
+      {
+        level: 1, levelLabel: "Aras 1: Mudah (+10)", points: 10,
+        banner: "Pintu Masuk Asalan ke Pentas Utama",
+        prompt: "Pintu masuk berada di asalan O(0, 0) dan Pentas Utama berada di M(3, 4). Hitung jarak terus OM.",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "O(0,0)", x: 0, y: 0, c: "#252525" }, { label: "M(3,4)", x: 3, y: 4, c: "#ff2e93" }],
+        segs: [[0, 1]],
+        options: ["5 unit", "7 unit", "12 unit", "4 unit"],
+        answer: 0,
+        hint: "Gunakan rumus jarak: √[(x₂ − x₁)² + (y₂ − y₁)²] = √(3² + 4²).",
+        solution: "OM = √[(3 − 0)² + (4 − 0)²] = √(9 + 16) = √25 = 5 unit."
+      },
+      {
+        level: 1, levelLabel: "Aras 1: Mudah (+10)", points: 10,
+        banner: "Jarak Dua Titik pada Paksi-y",
+        prompt: "Tiang lampu A berada di (0, 6) dan tiang lampu B di (0, -3). Berapakah jarak AB?",
+        scaleText: "Skala: 1 unit", range: 7,
+        pts: [{ label: "A(0,6)", x: 0, y: 6, c: "#ff2e93" }, { label: "B(0,-3)", x: 0, y: -3, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["9 unit", "3 unit", "6 unit", "18 unit"],
+        answer: 0,
+        hint: "Kedua-dua titik berada di atas paksi-y. Tambahkan jarak dari paksi-x ke atas (6) dan ke bawah (3).",
+        solution: "Jarak AB = 6 − (−3) = 9 unit."
+      },
+      {
+        level: 1, levelLabel: "Aras 1: Mudah (+10)", points: 10,
+        banner: "Laluan Segi Tiga Bersudut Tegak",
+        prompt: "Jarak mengufuk dari K(1, 2) ke L(9, 8) ialah 8 unit dan jarak mencancang ialah 6 unit. Hitung jarak KL.",
+        scaleText: "Skala: 2 unit", range: 10,
+        pts: [{ label: "K(1,2)", x: 1, y: 2, c: "#ff2e93" }, { label: "L(9,8)", x: 9, y: 8, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["10 unit", "14 unit", "7 unit", "12 unit"],
+        answer: 0,
+        hint: "Gunakan Teorem Pythagoras: √(8² + 6²).",
+        solution: "KL = √(8² + 6²) = √(64 + 36) = √100 = 10 unit."
+      },
+
+      // --- ARAS 2: SEDERHANA (5 SOALAN • +15 MARKAH) ---
+      {
+        level: 2, levelLabel: "Aras 2: Sederhana (+15)", points: 15,
+        banner: "Jarak antara Dua Gerai Permainan",
+        prompt: "Jarak antara dua titik berikut ialah? A(−1, 4) dan B(3, −2) (bundarkan kepada 2 tempat perpuluhan).",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "A(-1,4)", x: -1, y: 4, c: "#ff2e93" }, { label: "B(3,-2)", x: 3, y: -2, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["7.21 unit", "6.00 unit", "8.00 unit", "5.39 unit"],
+        answer: 0,
+        hint: "Beza x = 3 − (−1) = 4, dan beza y = −2 − 4 = −6. Hitung √(4² + (−6)²).",
+        solution: "AB = √[(3 − (−1))² + (−2 − 4)²] = √(16 + 36) = √52 ≈ 7.21 unit."
+      },
+      {
+        level: 2, levelLabel: "Aras 2: Sederhana (+15)", points: 15,
+        banner: "Perimeter Pentas Segi Tiga ABC",
+        prompt: "Bucu segi tiga hiasan ialah A(1, 1), B(3, 4), dan C(5, 1). Hitung perimeter segi tiga ABC (1 tempat perpuluhan).",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "A(1,1)", x: 1, y: 1, c: "#ff2e93" }, { label: "B(3,4)", x: 3, y: 4, c: "#0095b8" }, { label: "C(5,1)", x: 5, y: 1, c: "#ff2e93" }],
+        segs: [[0, 1], [1, 2], [2, 0]],
+        options: ["11.2 unit", "10.0 unit", "12.4 unit", "9.6 unit"],
+        answer: 0,
+        hint: "Tapak AC = 5 − 1 = 4 unit. Sisi AB = BC = √[(3−1)² + (4−1)²] = √13 ≈ 3.6 unit.",
+        solution: "AB = BC = √13 ≈ 3.6 unit, AC = 4 unit. Perimeter = 3.6 + 3.6 + 4 = 11.2 unit."
+      },
+      {
+        level: 2, levelLabel: "Aras 2: Sederhana (+15)", points: 15,
+        banner: "Skala Paksi-x 5 Unit Setiap Petak",
+        prompt: "Titik P(−15, 3) dan Q(10, 3) diplot pada peta berskala 5 unit pada paksi-x. Hitung jarak PQ.",
+        scaleText: "Skala x: 5 unit", range: 16,
+        pts: [{ label: "P(-15,3)", x: -15, y: 3, c: "#ff2e93" }, { label: "Q(10,3)", x: 10, y: 3, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["25 unit", "5 unit", "15 unit", "30 unit"],
+        answer: 0,
+        hint: "Kedua-dua titik mempunyai koordinat-y = 3. Hitung 10 − (−15).",
+        solution: "Jarak PQ = 10 − (−15) = 25 unit."
+      },
+      {
+        level: 2, levelLabel: "Aras 2: Sederhana (+15)", points: 15,
+        banner: "Gerai Mana Lebih Dekat ke Khemah?",
+        prompt: "Khemah di M(1, 4). Gerai Aiskrim di K(−3, 8) dan Gerai Wafel di L(6, 7). Gerai manakah lebih dekat dengan M?",
+        scaleText: "Skala: 1 unit", range: 9,
+        pts: [{ label: "M(1,4)", x: 1, y: 4, c: "#252525" }, { label: "K(-3,8)", x: -3, y: 8, c: "#ff2e93" }, { label: "L(6,7)", x: 6, y: 7, c: "#0095b8" }],
+        segs: [[0, 1], [0, 2]],
+        options: [
+          "Gerai Aiskrim K (√32 ≈ 5.66 unit)",
+          "Gerai Wafel L (5.00 unit)",
+          "Sama jarak (6.00 unit)",
+          "Gerai Aiskrim K (4.00 unit)"
+        ],
+        answer: 0,
+        hint: "Bandingkan MK = √[(-3−1)² + (8−4)²] dengan ML = √[(6−1)² + (7−4)²].",
+        solution: "MK = √(16 + 16) = √32 ≈ 5.66 unit manakala ML = √(25 + 9) = √34 ≈ 5.83 unit. Jadi K lebih dekat."
+      },
+      {
+        level: 2, levelLabel: "Aras 2: Sederhana (+15)", points: 15,
+        banner: "Kabel Lampu Neon Karnival",
+        prompt: "Kabel lampu dipasang lurus dari A(−4, 4) ke B(5, −3). Hitung panjang kabel (2 tempat perpuluhan).",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "A(-4,4)", x: -4, y: 4, c: "#ff2e93" }, { label: "B(5,-3)", x: 5, y: -3, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["11.40 unit", "10.20 unit", "12.04 unit", "9.85 unit"],
+        answer: 0,
+        hint: "Beza mengufuk = 5 − (−4) = 9; beza mencancang = −3 − 4 = −7. Hitung √(9² + (−7)²).",
+        solution: "AB = √[9² + (−7)²] = √(81 + 49) = √130 ≈ 11.40 unit."
+      },
+
+      // --- ARAS 3: SUKAR (5 SOALAN • +20 MARKAH) ---
+      {
+        level: 3, levelLabel: "Aras 3: Sukar (+20)", points: 20,
+        banner: "Mencari Nilai Anu v pada Koordinat",
+        prompt: "Diberi jarak di antara titik A(v, 3) dengan titik B(6, 9) ialah 10 unit dan v < 6. Hitung nilai v.",
+        scaleText: "Skala: 2 unit", range: 10,
+        pts: [{ label: "A(v,3)", x: -2, y: 3, c: "#ff2e93" }, { label: "B(6,9)", x: 6, y: 9, c: "#0095b8" }],
+        segs: [[0, 1]],
+        options: ["v = −2", "v = 2", "v = −4", "v = 0"],
+        answer: 0,
+        hint: "(6 − v)² + (9 − 3)² = 10². Oleh sebab 6² = 36, maka (6 − v)² = 64 → 6 − v = 8.",
+        solution: "(6 − v)² + 36 = 100 → (6 − v)² = 64 → 6 − v = 8 (kerana v < 6) → v = −2."
+      },
+      {
+        level: 3, levelLabel: "Aras 3: Sukar (+20)", points: 20,
+        banner: "Pepenjuru Segi Empat Tepat KLMN",
+        prompt: "Dalam segi empat tepat KLMN, lebar mengufuk KL = 8 unit dan tinggi mencancang KN = 12 unit. Hitung panjang pepenjuru LN (2 tempat perpuluhan).",
+        scaleText: "Skala: 2 unit", range: 12,
+        pts: [{ label: "K(-6,10)", x: -6, y: 10, c: "#ff2e93" }, { label: "L(2,10)", x: 2, y: 10, c: "#0095b8" }, { label: "N(-6,-2)", x: -6, y: -2, c: "#ff2e93" }],
+        segs: [[0, 1], [0, 2], [1, 2]],
+        options: ["14.42 unit", "20.00 unit", "13.86 unit", "15.20 unit"],
+        answer: 0,
+        hint: "Segi tiga KLN bersudut tegak di K. Gunakan LN = √(8² + 12²).",
+        solution: "LN = √(8² + 12²) = √(64 + 144) = √208 ≈ 14.42 unit."
+      },
+      {
+        level: 3, levelLabel: "Aras 3: Sukar (+20)", points: 20,
+        banner: "Koordinat Tidak Diketahui di Paksi-y",
+        prompt: "Titik P(4, 0) dan titik Q(0, k) terletak pada paksi-y positif dengan jarak PQ = 5 unit. Tentukan jarak dari Q ke R(0, −3).",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "P(4,0)", x: 4, y: 0, c: "#ff2e93" }, { label: "Q(0,3)", x: 0, y: 3, c: "#0095b8" }, { label: "R(0,-3)", x: 0, y: -3, c: "#252525" }],
+        segs: [[0, 1], [1, 2]],
+        options: ["6 unit", "7 unit", "3 unit", "8 unit"],
+        answer: 0,
+        hint: "Cari dahulu k daripada 4² + k² = 5² → k = 3. Kemudian hitung jarak mencancang Q(0, 3) ke R(0, −3).",
+        solution: "16 + k² = 25 → k = 3, maka Q(0, 3). Jarak QR = 3 − (−3) = 6 unit."
+      },
+      {
+        level: 3, levelLabel: "Aras 3: Sukar (+20)", points: 20,
+        banner: "Laluan Terpendek ke Gerbang Istana",
+        prompt: "Gerbang Istana berada di U(4, 5). Peserta X berada di (−2, −3) dan Peserta Y di (10, −3). Hitung jumlah jarak XU + YU.",
+        scaleText: "Skala: 2 unit", range: 10,
+        pts: [{ label: "U(4,5)", x: 4, y: 5, c: "#252525" }, { label: "X(-2,-3)", x: -2, y: -3, c: "#ff2e93" }, { label: "Y(10,-3)", x: 10, y: -3, c: "#0095b8" }],
+        segs: [[0, 1], [0, 2]],
+        options: ["20 unit", "10 unit", "16 unit", "24 unit"],
+        answer: 0,
+        hint: "Kedua-dua jarak XU dan YU membentuk segi tiga bersudut tegak dengan sisi 6 unit dan 8 unit.",
+        solution: "XU = √(6² + 8²) = 10 unit dan YU = √((-6)² + 8²) = 10 unit. Jumlah = 20 unit."
+      },
+      {
+        level: 3, levelLabel: "Aras 3: Sukar (+20)", points: 20,
+        banner: "Cabaran Puncak Istana Cartes",
+        prompt: "Tiga mercu tanda membentuk laluan P(−1, 3) → Q(4, 0) → R(−1, −2). Hitung jumlah jarak PQ + QR (2 tempat perpuluhan).",
+        scaleText: "Skala: 1 unit", range: 6,
+        pts: [{ label: "P(-1,3)", x: -1, y: 3, c: "#ff2e93" }, { label: "Q(4,0)", x: 4, y: 0, c: "#0095b8" }, { label: "R(-1,-2)", x: -1, y: -2, c: "#ff2e93" }],
+        segs: [[0, 1], [1, 2]],
+        options: ["11.22 unit", "10.83 unit", "12.00 unit", "9.65 unit"],
+        answer: 0,
+        hint: "PQ = √(5² + (−3)²) = √34 ≈ 5.83 unit dan QR = √((−5)² + (−2)²) = √29 ≈ 5.39 unit.",
+        solution: "PQ + QR = √34 + √29 ≈ 5.83 + 5.39 = 11.22 unit."
+      }
+    ];
+
+    /* =========================================================================
+       3. KEADAAN PERMAINAN (STATE)
+       ========================================================================= */
+    const state = {
+      student: { nama: "", kelas: "", sekolah: "" },
+      qIndex: 0,
+      score: 0,
+      tickets: 0,
+      correctCount: 0,
+      answeredCount: 0,
+      hadWrongOnCurrent: false, // Menjejak jika murid membetulkan jawapan selepas mendapat petunjuk
+      elapsedSeconds: 0,
+      timerId: null,
+      playing: false,
+      locked: false,
+      candyCount: 0,
+      mysteryBadges: [],
+      playerPos: { x: 0, z: 12 }
+    };
+
+    /* =========================================================================
+       4. DUNIA 3D THREE.JS (KEDAI KIRI & KANAN, WATAK PEMAIN, ISTANA CARTES)
+       ========================================================================= */
+    let scene, camera, renderer, raycaster, pointerVec;
+    let playerGroup, playerLeftLeg, playerRightLeg, castleGroup, dartMesh;
+    let interactiveShops = [];
+    let dartTargets = [];
+    let dartFlight = null;
+    const moveKeys = { up: false, down: false, left: false, right: false };
+
+    function makeSignTexture(title, subtitle, bgHex, textHex = "#ffffff") {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 192;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = "#ffe600";
+      ctx.lineWidth = 12;
+      ctx.strokeRect(6, 6, 500, 180);
+      ctx.fillStyle = textHex;
+      ctx.font = "900 44px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(title, 256, subtitle ? 76 : 96);
+      if (subtitle) {
+        ctx.fillStyle = "#ffe600";
+        ctx.font = "bold 24px sans-serif";
+        ctx.fillText(subtitle, 256, 136);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function makeTargetCardTexture(letter, labelText, bgHex) {
+      const c = document.createElement("canvas");
+      c.width = 360; c.height = 240;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 360, 240);
+      ctx.strokeStyle = "#ffe600";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, 350, 230);
+
+      // Sasaran dart bulat
+      [54, 38, 22, 10].forEach((r, idx) => {
+        ctx.beginPath();
+        ctx.arc(180, 155, r, 0, Math.PI * 2);
+        ctx.fillStyle = ["#ff2e93", "#ffffff", "#00d2ff", "#ffe600"][idx];
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#252525";
+        ctx.stroke();
+      });
+
+      ctx.fillStyle = "#ffe600";
+      ctx.fillRect(16, 16, 52, 42);
+      ctx.fillStyle = "#252525";
+      ctx.font = "900 28px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(letter, 42, 46);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 22px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(labelText.slice(0, 22), 80, 44);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function init3DScene() {
+      const container = document.getElementById("canvas3dContainer");
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x69b8ff);
+      scene.fog = new THREE.Fog(0x7cc4ff, 38, 125);
+
+      camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 220);
+      camera.position.set(0, 4.4, 18.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      raycaster = new THREE.Raycaster();
+      pointerVec = new THREE.Vector2();
+
+      // Pencahayaan cerah karnival
+      scene.add(new THREE.HemisphereLight(0xffffff, 0xffd6e8, 1.1));
+      const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+      sun.position.set(14, 28, 16);
+      scene.add(sun);
+
+      // Padang rumput pastel
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(200, 220),
+        new THREE.MeshLambertMaterial({ color: 0x6ae88a })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.z = -40;
+      scene.add(ground);
+
+      // Laluan utama tengah berwarna batu bata karnival hangat
+      const path = new THREE.Mesh(
+        new THREE.PlaneGeometry(10.5, 160),
+        new THREE.MeshLambertMaterial({ color: 0xf4c29f })
+      );
+      path.rotation.x = -Math.PI / 2;
+      path.position.set(0, 0.02, -35);
+      scene.add(path);
+
+      // Bintang hiasan kuning keemasan di sepanjang laluan tengah
+      for (let z = 12; z > -72; z -= 6) {
+        const starTile = new THREE.Mesh(
+          new THREE.CircleGeometry(0.55, 5),
+          new THREE.MeshBasicMaterial({ color: 0xffe600 })
+        );
+        starTile.rotation.x = -Math.PI / 2;
+        starTile.position.set((z % 12 === 0 ? -1.4 : 1.4), 0.04, z);
+        scene.add(starTile);
+      }
+
+      // Bina Kedai Fun Fair di Kiri & Kanan Laluan Utama
+      buildFunFairShops();
+
+      // Bina Kincir Ria (Ferris Wheel) & Belon Udara di Latar Belakang
+      buildBackgroundAttractions();
+
+      // Bina Istana Cartes (Destinasi Cerita & Grand Finale)
+      buildIstanaCartes();
+
+      // Bina Papan Sasaran Shooting Gallery (A, B, C, D) di hadapan
+      buildShootingTargets();
+
+      // Bina Watak Pemain 3D yang boleh berjalan
+      buildPlayerCharacter();
+
+      // Dart yang terbang apabila murid menembak jawapan betul
+      dartMesh = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.85, 10),
+        new THREE.MeshLambertMaterial({ color: 0xff2e93 })
+      );
+      dartMesh.visible = false;
+      scene.add(dartMesh);
+
+      renderer.domElement.addEventListener("pointerdown", handleSceneClick);
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate3D();
+    }
+
+    function createShopBooth(config) {
+      const g = new THREE.Group();
+
+      // Badan gerai
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(3.8, 2.7, 3.6),
+        new THREE.MeshLambertMaterial({ color: config.wallColor })
+      );
+      body.position.y = 1.35;
+      g.add(body);
+
+      // Kaunter hadapan
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(4.0, 0.35, 3.8),
+        new THREE.MeshLambertMaterial({ color: 0xffffff })
+      );
+      counter.position.y = 1.1;
+      g.add(counter);
+
+      // Bumbung khemah bergaris ceria
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(2.9, 1.5, 4),
+        new THREE.MeshLambertMaterial({ color: config.roofColor })
+      );
+      roof.rotation.y = Math.PI / 4;
+      roof.position.y = 3.45;
+      g.add(roof);
+
+      // Papan tanda kedai (boleh diklik)
+      const signTex = makeSignTexture(config.title, config.sub, config.signBg);
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(3.5, 1.05, 0.25),
+        new THREE.MeshBasicMaterial({ map: signTex })
+      );
+      sign.position.set(0, 2.95, 1.85);
+      sign.userData = { shopId: config.id };
+      body.userData = { shopId: config.id };
+      g.add(sign);
+
+      // Gugusan belon karnival di tepi kedai
+      [0xff2e93, 0x00d2ff, 0xffe600].forEach((bCol, i) => {
+        const bal = new THREE.Mesh(
+          new THREE.SphereGeometry(0.36, 12, 12),
+          new THREE.MeshLambertMaterial({ color: bCol })
+        );
+        bal.position.set(-1.7 + i * 0.35, 3.6 + (i % 2) * 0.35, 1.7);
+        g.add(bal);
+      });
+
+      g.position.set(config.x, 0, config.z);
+      g.rotation.y = config.rotY;
+      scene.add(g);
+
+      interactiveShops.push({ id: config.id, meshes: [body, sign], pos: new THREE.Vector3(config.x, 0, config.z) });
+    }
+
+    function buildFunFairShops() {
+      // Sebelah Kiri: Ticket Booth, Candy Corner, Mystery Box + Balloon Pop
+      const leftShops = [
+        { id: "ticket", title: "TICKET BOOTH", sub: "Semak Tiket", x: -7.5, z: 6, rotY: 0.42, wallColor: 0xff5ca8, roofColor: 0xffe600, signBg: "#d81b60" },
+        { id: "candy", title: "CANDY CORNER", sub: "Kedai Gula-Gula", x: -7.5, z: -4, rotY: 0.42, wallColor: 0x00d2ff, roofColor: 0xff2e93, signBg: "#00838f" },
+        { id: "mystery", title: "MYSTERY BOX", sub: "Ganjaran Misteri", x: -7.5, z: -14, rotY: 0.42, wallColor: 0x9b5de5, roofColor: 0xffe600, signBg: "#5e35b1" },
+        { id: "balloon", title: "BALLOON POP", sub: "Permainan Mini", x: -7.5, z: -24, rotY: 0.42, wallColor: 0x1ee39b, roofColor: 0xff2e93, signBg: "#00796b" }
+      ];
+
+      // Sebelah Kanan: Shooting Gallery, Lucky Spin, Photo Booth + Ring Toss & Duck Fishing
+      const rightShops = [
+        { id: "shooting", title: "SHOOTING GALLERY", sub: "Permainan Utama", x: 7.5, z: 6, rotY: -0.42, wallColor: 0xff9f1c, roofColor: 0x00d2ff, signBg: "#e65100" },
+        { id: "spin", title: "LUCKY SPIN", sub: "Tebus 3 Tiket", x: 7.5, z: -4, rotY: -0.42, wallColor: 0xffe600, roofColor: 0x9b5de5, signBg: "#ad1457" },
+        { id: "photo", title: "PHOTO BOOTH", sub: "Rekod Pencapaian", x: 7.5, z: -14, rotY: -0.42, wallColor: 0x00d2ff, roofColor: 0xffe600, signBg: "#1565c0" },
+        { id: "duck", title: "RING & DUCK", sub: "Permainan Mini", x: 7.5, z: -24, rotY: -0.42, wallColor: 0xff5ca8, roofColor: 0x1ee39b, signBg: "#6a1b9a" }
+      ];
+
+      [...leftShops, ...rightShops].forEach(createShopBooth);
+    }
+
+    function buildBackgroundAttractions() {
+      // Kincir Ria (Ferris Wheel) berwarna-warni di latar belakang kanan
+      const wheelGroup = new THREE.Group();
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(9, 0.35, 10, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffe600 })
+      );
+      wheelGroup.add(rim);
+      wheelGroup.position.set(22, 13, -55);
+      scene.add(wheelGroup);
+    }
+
+    function buildIstanaCartes() {
+      castleGroup = new THREE.Group();
+
+      // Tapak Istana
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 2.2, 8),
+        new THREE.MeshLambertMaterial({ color: 0xfff3b0 })
+      );
+      base.position.y = 1.1;
+      castleGroup.add(base);
+
+      // Menara-menara pastel karnival (merah jambu, biru, ungu, emas)
+      const towers = [
+        { x: -6.5, h: 8, col: 0x9b5de5 },
+        { x: -3.0, h: 11, col: 0xff5ca8 },
+        { x: 0, h: 13.5, col: 0x00d2ff },
+        { x: 3.0, h: 11, col: 0xff5ca8 },
+        { x: 6.5, h: 8, col: 0x9b5de5 }
+      ];
+
+      towers.forEach((t) => {
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.15, 1.35, t.h, 16),
+          new THREE.MeshLambertMaterial({ color: t.col })
+        );
+        cyl.position.set(t.x, t.h / 2 + 1.8, 0);
+        castleGroup.add(cyl);
+
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(1.45, 2.6, 16),
+          new THREE.MeshLambertMaterial({ color: 0xffe600 })
+        );
+        cone.position.set(t.x, t.h + 3.1, 0);
+        castleGroup.add(cone);
+      });
+
+      // Gerbang Utama Bercahaya
+      const gate = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 4.2, 8.3),
+        new THREE.MeshBasicMaterial({ color: 0xffe600 })
+      );
+      gate.position.set(0, 2.1, 0);
+      castleGroup.add(gate);
+
+      const bannerTex = makeSignTexture("ISTANA CARTES", "Gerbang Grand Finale", "#ff2e93", "#ffffff");
+      const banner = new THREE.Mesh(
+        new THREE.BoxGeometry(10.5, 2.2, 0.5),
+        new THREE.MeshBasicMaterial({ map: bannerTex })
+      );
+      banner.position.set(0, 6.8, 1.5);
+      castleGroup.add(banner);
+
+      castleGroup.position.set(0, 0, -48);
+      scene.add(castleGroup);
+    }
+
+    function buildShootingTargets() {
+      const xs = [-3.0, -1.0, 1.0, 3.0];
+      const letters = ["A", "B", "C", "D"];
+      xs.forEach((x, idx) => {
+        const grp = new THREE.Group();
+        const stand = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.1, 0.1, 1.8, 8),
+          new THREE.MeshLambertMaterial({ color: 0xffe600 })
+        );
+        stand.position.y = 0.9;
+        grp.add(stand);
+
+        const tex = makeTargetCardTexture(letters[idx], "Jawapan " + letters[idx], "#1d2744");
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(1.75, 1.2, 0.18),
+          new THREE.MeshBasicMaterial({ map: tex })
+        );
+        board.position.y = 2.15;
+        board.userData = { targetIndex: idx };
+        grp.add(board);
+
+        grp.position.set(x, 0, 2.5);
+        scene.add(grp);
+        dartTargets.push({ group: grp, mesh: board });
+      });
+    }
+
+    function update3DTargets(q) {
+      const letters = ["A", "B", "C", "D"];
+      const cols = ["#1d2744", "#311b4f", "#133b4a", "#4a1938"];
+      dartTargets.forEach((t, i) => {
+        const tex = makeTargetCardTexture(letters[i], q.options[i], cols[i]);
+        if (t.mesh.material.map) t.mesh.material.map.dispose();
+        t.mesh.material.map = tex;
+        t.mesh.material.needsUpdate = true;
+      });
+    }
+
+    function buildPlayerCharacter() {
+      playerGroup = new THREE.Group();
+
+      // Badan & Baju Seragam Karnival
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.85, 0.45),
+        new THREE.MeshLambertMaterial({ color: 0xffffff })
+      );
+      torso.position.y = 1.25;
+      playerGroup.add(torso);
+
+      const skirtOrShorts = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 0.45, 0.5),
+        new THREE.MeshLambertMaterial({ color: 0x1d3557 })
+      );
+      skirtOrShorts.position.y = 0.72;
+      playerGroup.add(skirtOrShorts);
+
+      // Kepala comel 3D
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 16, 16),
+        new THREE.MeshLambertMaterial({ color: 0xffd6ba })
+      );
+      head.position.y = 2.05;
+      playerGroup.add(head);
+
+      // Topi Karnival
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 0.55, 14),
+        new THREE.MeshLambertMaterial({ color: 0xff2e93 })
+      );
+      cap.position.y = 2.55;
+      playerGroup.add(cap);
+
+      // Kaki kiri & kanan (untuk animasi berjalan)
+      const legGeo = new THREE.BoxGeometry(0.24, 0.55, 0.26);
+      const legMat = new THREE.MeshLambertMaterial({ color: 0x252525 });
+      playerLeftLeg = new THREE.Mesh(legGeo, legMat);
+      playerLeftLeg.position.set(-0.2, 0.28, 0);
+      playerGroup.add(playerLeftLeg);
+
+      playerRightLeg = new THREE.Mesh(legGeo, legMat);
+      playerRightLeg.position.set(0.2, 0.28, 0);
+      playerGroup.add(playerRightLeg);
+
+      playerGroup.position.set(state.playerPos.x, 0, state.playerPos.z);
+      scene.add(playerGroup);
+    }
+
+    function handleSceneClick(ev) {
+      if (!state.playing) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerVec.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerVec.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointerVec, camera);
+
+      // 1. Semak klik pada papan sasaran Shooting Gallery
+      const targetMeshes = dartTargets.map((t) => t.mesh);
+      const hitTargets = raycaster.intersectObjects(targetMeshes, false);
+      if (hitTargets.length > 0 && !state.locked) {
+        submitAnswer(hitTargets[0].object.userData.targetIndex);
+        return;
+      }
+
+      // 2. Semak klik pada mana-mana Kedai Fun Fair di kiri/kanan
+      const allShopMeshes = interactiveShops.flatMap((s) => s.meshes);
+      const hitShops = raycaster.intersectObjects(allShopMeshes, false);
+      if (hitShops.length > 0) {
+        openShopModal(hitShops[0].object.userData.shopId);
+      }
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+
+      const isMoving = moveKeys.up || moveKeys.down || moveKeys.left || moveKeys.right;
+      const speed = 0.14;
+
+      if (state.playing && isMoving) {
+        if (moveKeys.up) state.playerPos.z -= speed;
+        if (moveKeys.down) state.playerPos.z += speed;
+        if (moveKeys.left) state.playerPos.x -= speed;
+        if (moveKeys.right) state.playerPos.x += speed;
+
+        // Hadkan kawasan laluan Fun Fair
+        state.playerPos.x = Math.max(-4.3, Math.min(4.3, state.playerPos.x));
+        state.playerPos.z = Math.max(-36, Math.min(15, state.playerPos.z));
+
+        const walkSwing = Math.sin(performance.now() * 0.015) * 0.5;
+        playerLeftLeg.rotation.x = walkSwing;
+        playerRightLeg.rotation.x = -walkSwing;
+      } else if (playerLeftLeg && playerRightLeg) {
+        playerLeftLeg.rotation.x = 0;
+        playerRightLeg.rotation.x = 0;
+      }
+
+      if (playerGroup) {
+        playerGroup.position.set(state.playerPos.x, 0, state.playerPos.z);
+        // Kamera mengikut watak pemain dari belakang (sudut pandangan seperti gambar rujukan)
+        camera.position.x += (state.playerPos.x * 0.65 - camera.position.x) * 0.08;
+        camera.position.z += (state.playerPos.z + 6.5 - camera.position.z) * 0.08;
+        camera.position.y = 4.3;
+        camera.lookAt(state.playerPos.x * 0.4, 2.2, state.playerPos.z - 14);
+
+        // Papan sasaran Shooting Gallery sentiasa berada di hadapan pemain di laluan
+        dartTargets.forEach((t) => {
+          t.group.position.z = state.playerPos.z - 9.2;
+        });
+      }
+
+      // Animasi tembakan dart apabila jawapan betul
+      if (dartFlight) {
+        dartFlight.t += 0.08;
+        const p = Math.min(1, dartFlight.t);
+        dartMesh.position.lerpVectors(dartFlight.start, dartFlight.end, p);
+        dartMesh.position.y += Math.sin(p * Math.PI) * 0.5;
+        dartMesh.lookAt(dartFlight.end);
+        if (p >= 1) {
+          const cb = dartFlight.done;
+          dartFlight = null;
+          SoundFX.hit();
+          if (cb) cb();
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    /* =========================================================================
+       5. GRAF SATAH CARTES 2D (CANVAS)
+       ========================================================================= */
+    function renderCartesianGraph(q) {
+      const cvs = document.getElementById("cartesGraph");
+      const ctx = cvs.getContext("2d");
+      const w = cvs.width, h = cvs.height, pad = 24;
+      const range = q.range || 6;
+      const plot = w - pad * 2;
+      const step = plot / (range * 2);
+      const ox = pad + plot / 2, oy = pad + plot / 2;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+
+      const gridStep = range >= 10 ? 2 : 1;
+      ctx.strokeStyle = "#e3f5ff";
+      ctx.lineWidth = 1;
+      for (let i = -range; i <= range; i += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(ox + i * step, pad);
+        ctx.lineTo(ox + i * step, h - pad);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(pad, oy - i * step);
+        ctx.lineTo(w - pad, oy - i * step);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#252525";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pad, oy); ctx.lineTo(w - pad, oy);
+      ctx.moveTo(ox, pad); ctx.lineTo(ox, h - pad);
+      ctx.stroke();
+
+      const lblStep = range >= 10 ? 4 : 2;
+      ctx.fillStyle = "#555178";
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let i = -range; i <= range; i += lblStep) {
+        if (i !== 0) ctx.fillText(String(i), ox + i * step, oy + 3);
+      }
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let i = -range; i <= range; i += lblStep) {
+        if (i !== 0) ctx.fillText(String(i), ox - 4, oy - i * step);
+      }
+
+      ctx.fillStyle = "#252525";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("x", w - pad + 4, oy);
+      ctx.textAlign = "center";
+      ctx.fillText("y", ox, pad - 8);
+
+      if (q.segs) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "#ff2e93";
+        ctx.lineWidth = 2;
+        q.segs.forEach(([a, b]) => {
+          const p1 = q.pts[a], p2 = q.pts[b];
+          ctx.beginPath();
+          ctx.moveTo(ox + p1.x * step, oy - p1.y * step);
+          ctx.lineTo(ox + p2.x * step, oy - p2.y * step);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      q.pts.forEach((p) => {
+        const px = ox + p.x * step, py = oy - p.y * step;
+        ctx.fillStyle = p.c || "#ff2e93";
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#252525";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#252525";
+        ctx.font = "bold 9.5px sans-serif";
+        ctx.textAlign = p.x > range * 0.4 ? "right" : "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(p.label, px + (p.x > range * 0.4 ? -5 : 5), py - 4);
+      });
+    }
+
+    /* =========================================================================
+       6. LOGIK SOALAN, SECOND CHANCE TICKET, SHOOTING GALLERY & KEDAI MINI
+       ========================================================================= */
+    function formatSec(s) {
+      return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    }
+
+    function updateHUD() {
+      document.getElementById("hudQuestionCounter").textContent =
+        `SOALAN ${Math.min(state.qIndex + 1, QUESTIONS.length)}/${QUESTIONS.length}`;
+      document.getElementById("hudStudentTag").textContent =
+        `${state.student.nama} (${state.student.kelas})`;
+      document.getElementById("hudTickets").textContent = String(state.tickets);
+      document.getElementById("hudScore").textContent = String(state.score);
+    }
+
+    function loadQuestion() {
+      const q = QUESTIONS[state.qIndex];
+      state.locked = false;
+      updateHUD();
+      renderCartesianGraph(q);
+      update3DTargets(q);
+
+      const badge = document.getElementById("qBadgeLevel");
+      badge.textContent = q.levelLabel;
+      badge.className = "q-badge " + (q.level === 1 ? "b-easy" : q.level === 2 ? "b-med" : "b-hard");
+
+      document.getElementById("qBannerTitle").textContent = q.banner;
+      document.getElementById("qPrompt").textContent = q.prompt;
+      document.getElementById("graphScaleNote").textContent = q.scaleText;
+
+      const grid = document.getElementById("qOptionsGrid");
+      grid.innerHTML = "";
+      const letters = ["A", "B", "C", "D"];
+      q.options.forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "opt-btn";
+        btn.textContent = `${letters[i]}. ${opt}`;
+        btn.addEventListener("click", () => submitAnswer(i));
+        grid.appendChild(btn);
+      });
+    }
+
+    function submitAnswer(chosenIndex) {
+      if (state.locked) return;
+      state.locked = true;
+
+      const q = QUESTIONS[state.qIndex];
+      const isCorrect = chosenIndex === q.answer;
+      const letters = ["A", "B", "C", "D"];
+
+      if (isCorrect) {
+        // Lancarkan dart ke sasaran di Shooting Gallery!
+        SoundFX.shoot();
+        const start = new THREE.Vector3(state.playerPos.x, 2.0, state.playerPos.z);
+        const end = new THREE.Vector3();
+        dartTargets[chosenIndex].mesh.getWorldPosition(end);
+
+        dartMesh.position.copy(start);
+        dartMesh.visible = true;
+
+        dartFlight = {
+          start,
+          end,
+          t: 0,
+          done: () => {
+            dartMesh.visible = false;
+            onCorrectAnswer(q, chosenIndex, letters);
+          }
+        };
+      } else {
+        // Jawapan salah -> Beri petunjuk dan peluang cuba semula untuk memperoleh Second Chance Ticket
+        SoundFX.wrong();
+        state.hadWrongOnCurrent = true;
+        showFeedbackModal({
+          tag: "CUBA SEMULA • PETUNJUK",
+          tagClass: "b-hard",
+          heading: "Belum tepat! Lihat petunjuk di bawah 💡",
+          body: `Pilihan anda: ${letters[chosenIndex]}. ${q.options[chosenIndex]}`,
+          detail: `<strong>Petunjuk:</strong> ${q.hint}<br/><br/>🎟️ <em>Betulkan jawapan selepas melihat petunjuk untuk memperoleh <strong>1 Second Chance Ticket</strong>!</em>`,
+          btnText: "Cuba Semula Soalan Ini",
+          onAction: () => {
+            document.getElementById("modalFeedback").hidden = true;
+            state.locked = false;
+          }
+        });
+      }
+    }
+
+    function onCorrectAnswer(q, chosenIndex, letters) {
+      SoundFX.correct();
+      state.score += q.points;
+      state.correctCount += 1;
+      state.answeredCount += 1;
+
+      // Mara watak ke hadapan menuju Istana Cartes
+      state.playerPos.z = Math.max(-34, state.playerPos.z - 2.3);
+
+      let ticketMsg = "";
+      if (state.hadWrongOnCurrent) {
+        state.tickets += 1;
+        ticketMsg = `<br/><br/>🎟️ <strong>Tahniah! Anda berjaya membetulkan jawapan dan menerima +1 Second Chance Ticket!</strong> (Jumlah Tiket: ${state.tickets})`;
+      }
+
+      updateHUD();
+
+      showFeedbackModal({
+        tag: `TEMBAKAN TEPAT! +${q.points} MARKAH`,
+        tagClass: "b-easy",
+        heading: `Jawapan Betul! (${letters[chosenIndex]}. ${q.options[chosenIndex]})`,
+        body: `1 peluang menembak berjaya mengenai sasaran di Shooting Gallery!`,
+        detail: `<strong>Jalan Kerja:</strong> ${q.solution}${ticketMsg}`,
+        btnText: state.qIndex + 1 >= QUESTIONS.length ? "🏰 Masuk Grand Finale Istana Cartes!" : "Soalan Seterusnya ➡️",
+        onAction: () => {
+          document.getElementById("modalFeedback").hidden = true;
+          state.hadWrongOnCurrent = false;
+          state.qIndex += 1;
+          if (state.qIndex >= QUESTIONS.length) {
+            triggerGrandFinale();
+          } else {
+            loadQuestion();
+          }
+        }
+      });
+    }
+
+    function showFeedbackModal({ tag, tagClass, heading, body, detail, btnText, onAction }) {
+      const m = document.getElementById("modalFeedback");
+      const tagEl = document.getElementById("fbTag");
+      tagEl.textContent = tag;
+      tagEl.className = "q-badge " + tagClass;
+      document.getElementById("fbHeading").textContent = heading;
+      document.getElementById("fbBody").textContent = body;
+      document.getElementById("fbDetailBox").innerHTML = detail;
+      const btn = document.getElementById("btnFbAction");
+      btn.textContent = btnText;
+      btn.onclick = onAction;
+      m.hidden = false;
+    }
+
+    /* =========================================================================
+       7. INTERAKSI KEDAI FUN FAIR & PENEBUSAN 3 SECOND CHANCE TICKET
+       ========================================================================= */
+    function openShopModal(shopId) {
+      SoundFX.click();
+      const modal = document.getElementById("modalShop");
+      const badge = document.getElementById("shopBadge");
+      const title = document.getElementById("shopTitle");
+      const content = document.getElementById("shopContent");
+
+      if (shopId === "ticket") {
+        badge.textContent = "SEBELAH KIRI • TICKET BOOTH";
+        title.textContent = "🎟️ Kaunter Second Chance Ticket";
+        content.innerHTML = `
+          <p><strong>Tiket Semasa Anda:</strong> ${state.tickets} Second Chance Ticket</p>
+          <div class="hint-box">
+            <strong>Cara Kumpul &amp; Tebus Tiket:</strong><br/>
+            • Jawapan betul terus = <strong>1 peluang menembak</strong> di Shooting Gallery.<br/>
+            • Jawapan salah = Lihat petunjuk dan cuba semula.<br/>
+            • Berjaya betulkan jawapan = <strong>+1 Second Chance Ticket</strong>.<br/>
+            • <strong>Kumpul 3 Tiket</strong> = Tebus 1 permainan mini (<em>Lucky Spin, Ring Toss, Balloon Pop, atau Duck Fishing</em>)!
+          </div>
+        `;
+      } else if (shopId === "candy") {
+        badge.textContent = "SEBELAH KIRI • CANDY CORNER";
+        title.textContent = "🍭 Candy Corner Karnival";
+        content.innerHTML = `
+          <p>Selamat datang ke <strong>Candy Corner</strong>! Ambil gula-gula kapas percuma untuk semangat mengira koordinat.</p>
+          <div class="hint-box">Gula-gula kapas dikumpul: <strong id="candyTxt">${state.candyCount}</strong> 🍬</div>
+          <button type="button" id="btnGetCandy" class="btn btn-lemon btn-block">🍬 Ambil Gula-Gula Kapas!</button>
+        `;
+        setTimeout(() => {
+          const b = document.getElementById("btnGetCandy");
+          if (b) b.onclick = () => {
+            SoundFX.correct();
+            state.candyCount += 1;
+            document.getElementById("candyTxt").textContent = state.candyCount;
+          };
+        }, 0);
+      } else if (shopId === "mystery") {
+        badge.textContent = "SEBELAH KIRI • MYSTERY BOX";
+        title.textContent = "🎁 Kotak Misteri Cartes";
+        content.innerHTML = `
+          <p>Buka kotak misteri untuk mendapatkan tip rahsia rumus jarak Cartes!</p>
+          <div class="hint-box">
+            <strong>Rumus Emas Koordinat Cartes:</strong><br/>
+            Jarak antara $(x_1, y_1)$ dan $(x_2, y_2)$ ialah:<br/>
+            <code>√[(x₂ − x₁)² + (y₂ − y₁)²]</code>
+          </div>
+        `;
+      } else if (shopId === "shooting") {
+        badge.textContent = "SEBELAH KANAN • SHOOTING GALLERY";
+        title.textContent = "🎯 Shooting Gallery Utama";
+        content.innerHTML = `
+          <p>Ini ialah arena utama anda! Setiap jawapan Matematik yang betul akan melancarkan tembakan ke papan sasaran A, B, C, atau D.</p>
+          <div class="hint-box">Tembakan tepat terkumpul: <strong>${state.correctCount} / ${QUESTIONS.length}</strong></div>
+        `;
+      } else if (shopId === "photo") {
+        badge.textContent = "SEBELAH KANAN • PHOTO BOOTH";
+        title.textContent = "📸 Photo Booth Rekod Pencapaian";
+        content.innerHTML = `
+          <div class="hint-box">
+            <strong>Nama:</strong> ${state.student.nama}<br/>
+            <strong>Kelas:</strong> ${state.student.kelas}<br/>
+            <strong>Sekolah:</strong> ${state.student.sekolah}<br/>
+            <strong>Soalan Selesai:</strong> ${state.answeredCount} / ${QUESTIONS.length}<br/>
+            <strong>Markah Terkumpul:</strong> ${state.score}<br/>
+            <strong>Second Chance Ticket:</strong> ${state.tickets} 🎟️
+          </div>
+        `;
+      } else if (shopId === "spin" || shopId === "balloon" || shopId === "ring" || shopId === "duck") {
+        renderMiniGame(shopId, badge, title, content);
+      }
+
+      modal.hidden = false;
+    }
+
+    function renderMiniGame(type, badge, title, content) {
+      const canRedeem = state.tickets >= 3;
+      const names = {
+        spin: "🎡 Lucky Spin (Putar Roda Ganjaran)",
+        balloon: "🎈 Balloon Pop (Letupkan Belon)",
+        ring: "⭕ Ring Toss (Balingan Gelung)",
+        duck: "🦆 Duck Fishing (Pancing Itik)"
+      };
+      badge.textContent = "PERMAINAN MINI (TEBUS 3 TIKET)";
+      title.textContent = names[type];
+
+      if (!canRedeem) {
+        content.innerHTML = `
+          <p>Permainan mini memerlukan <strong>3 Second Chance Ticket</strong> (tidak menggantikan soalan Matematik wajib).</p>
+          <div class="hint-box">Tiket anda sekarang: <strong>${state.tickets} / 3 🎟️</strong>.<br/>Kumpul 3 tiket dengan membetulkan jawapan selepas melihat petunjuk!</div>
+        `;
+        return;
+      }
+
+      if (type === "spin") {
+        content.innerHTML = `
+          <p>Anda mempunyai <strong>${state.tickets} tiket</strong>. Gunakan <strong>3 tiket</strong> untuk memutar Lucky Spin!</p>
+          <div class="wheel-box">
+            <div id="spinWheelDisc" class="wheel-disc"><div class="wheel-center">SPIN</div></div>
+            <button type="button" id="btnDoSpin" class="btn btn-primary">🎡 Tebus 3 Tiket &amp; Putar!</button>
+            <p id="miniResult" style="font-weight:900; margin:4px 0 0;"></p>
+          </div>
+        `;
+        setTimeout(() => {
+          document.getElementById("btnDoSpin").onclick = function () {
+            if (state.tickets < 3) return;
+            state.tickets -= 3;
+            updateHUD();
+            this.disabled = true;
+            SoundFX.shoot();
+            const deg = 720 + Math.floor(Math.random() * 360);
+            document.getElementById("spinWheelDisc").style.transform = `rotate(${deg}deg)`;
+            setTimeout(() => {
+              const prizes = ["+5 Bonus Markah Karnival!", "Lencana Bintang Cartes ⭐", "Gula-Gula Emas VIP 🍭"];
+              const won = prizes[Math.floor(Math.random() * prizes.length)];
+              if (won.includes("+5")) { state.score += 5; updateHUD(); }
+              SoundFX.correct();
+              document.getElementById("miniResult").textContent = `🎉 Tahniah! Anda memenangi: ${won}`;
+            }, 2250);
+          };
+        }, 0);
+      } else {
+        const icon = type === "balloon" ? "🎈" : type === "ring" ? "⭕" : "🦆";
+        content.innerHTML = `
+          <p>Gunakan <strong>3 Second Chance Ticket</strong> (Baki: ${state.tickets}) dan pilih satu sasaran di bawah:</p>
+          <div class="mini-grid">
+            <button type="button" class="mini-item-btn" data-pick="1">${icon}</button>
+            <button type="button" class="mini-item-btn" data-pick="2">${icon}</button>
+            <button type="button" class="mini-item-btn" data-pick="3">${icon}</button>
+          </div>
+          <p id="miniPickResult" style="font-weight:900; text-align:center;"></p>
+        `;
+        setTimeout(() => {
+          content.querySelectorAll(".mini-item-btn").forEach((btn) => {
+            btn.onclick = () => {
+              if (state.tickets < 3) return;
+              state.tickets -= 3;
+              updateHUD();
+              content.querySelectorAll(".mini-item-btn").forEach((b) => (b.disabled = true));
+              SoundFX.correct();
+              state.score += 5;
+              updateHUD();
+              document.getElementById("miniPickResult").textContent = "🎉 Hebat! Anda mendapat +5 Bonus Markah Karnival!";
+            };
+          });
+        }, 0);
+      }
+    }
+
+    /* =========================================================================
+       8. GRAND FINALE ISTANA CARTES & ANIMASI CONFETTI
+       ========================================================================= */
+    let confettiParticles = [];
+    let confettiRunning = false;
+
+    function launchConfetti() {
+      const cvs = document.getElementById("confettiCanvas");
+      const ctx = cvs.getContext("2d");
+      cvs.width = window.innerWidth;
+      cvs.height = window.innerHeight;
+
+      const colors = ["#ff2e93", "#ffe600", "#00d2ff", "#9b5de5", "#1ee39b", "#ff9f1c"];
+      confettiParticles = Array.from({ length: 140 }, () => ({
+        x: Math.random() * cvs.width,
+        y: Math.random() * cvs.height - cvs.height,
+        w: 8 + Math.random() * 8,
+        h: 5 + Math.random() * 6,
+        vx: -2 + Math.random() * 4,
+        vy: 2.5 + Math.random() * 4.5,
+        rot: Math.random() * 360,
+        vrot: -6 + Math.random() * 12,
+        col: colors[Math.floor(Math.random() * colors.length)]
+      }));
+
+      if (confettiRunning) return;
+      confettiRunning = true;
+
+      function step() {
+        if (!confettiRunning) return;
+        ctx.clearRect(0, 0, cvs.width, cvs.height);
+        confettiParticles.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          if (p.y > cvs.height + 20) {
+            p.y = -15;
+            p.x = Math.random() * cvs.width;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.col;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        requestAnimationFrame(step);
+      }
+      step();
+    }
+
+    function triggerGrandFinale() {
+      state.playing = false;
+      clearInterval(state.timerId);
+      SoundFX.fanfare();
+
+      // Gerakkan watak terus ke gerbang Istana Cartes
+      state.playerPos = { x: 0, z: -38 };
+
+      document.getElementById("questionHud").hidden = true;
+      document.getElementById("bottomControls").hidden = true;
+      document.getElementById("crosshair").hidden = true;
+
+      document.getElementById("finaleStoryText").textContent =
+        `Pintu gerbang Istana Cartes terbuka luas menyambut ketibaan ${state.student.nama}! Semua 15 cabaran jarak koordinat Cartes di seluruh Fun Fair telah berjaya ditakluki.`;
+      document.getElementById("finNama").textContent = state.student.nama;
+      document.getElementById("finKelas").textContent = state.student.kelas;
+      document.getElementById("finSekolah").textContent = state.student.sekolah;
+      document.getElementById("finScore").textContent = String(state.score);
+      document.getElementById("finCorrect").textContent = `${state.correctCount} / ${QUESTIONS.length}`;
+      document.getElementById("finTickets").textContent = `${state.tickets} 🎟️`;
+      document.getElementById("finDuration").textContent = `Masa Sesi Pembelajaran: ${formatSec(state.elapsedSeconds)}`;
+
+      const fin = document.getElementById("screenFinale");
+      fin.hidden = false;
+      fin.classList.add("active");
+      launchConfetti();
+    }
+
+    /* =========================================================================
+       9. PENDAFTARAN ACARA BUTANG & PERMULAAN
+       ========================================================================= */
+    function bindHoldButton(el, keyName) {
+      const start = (e) => { e.preventDefault(); moveKeys[keyName] = true; el.classList.add("pressed"); };
+      const end = () => { moveKeys[keyName] = false; el.classList.remove("pressed"); };
+      el.addEventListener("pointerdown", start);
+      el.addEventListener("pointerup", end);
+      el.addEventListener("pointerleave", end);
+      el.addEventListener("pointercancel", end);
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      init3DScene();
+
+      // Kawalan 4 butang anak panah (bawah kiri) & butang WALK / JALAN besar (bawah kanan)
+      bindHoldButton(document.getElementById("btnMoveUp"), "up");
+      bindHoldButton(document.getElementById("btnMoveDown"), "down");
+      bindHoldButton(document.getElementById("btnMoveLeft"), "left");
+      bindHoldButton(document.getElementById("btnMoveRight"), "right");
+      bindHoldButton(document.getElementById("btnWalk"), "up");
+
+      // Sokongan papan kekunci
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "w", "W"].includes(e.key)) moveKeys.up = true;
+        if (["ArrowDown", "s", "S"].includes(e.key)) moveKeys.down = true;
+        if (["ArrowLeft", "a", "A"].includes(e.key)) moveKeys.left = true;
+        if (["ArrowRight", "d", "D"].includes(e.key)) moveKeys.right = true;
+      });
+      window.addEventListener("keyup", (e) => {
+        if (["ArrowUp", "w", "W"].includes(e.key)) moveKeys.up = false;
+        if (["ArrowDown", "s", "S"].includes(e.key)) moveKeys.down = false;
+        if (["ArrowLeft", "a", "A"].includes(e.key)) moveKeys.left = false;
+        if (["ArrowRight", "d", "D"].includes(e.key)) moveKeys.right = false;
+      });
+
+      // Pintasan kedai Fun Fair
+      document.querySelectorAll(".shop-chip").forEach((chip) => {
+        chip.addEventListener("click", () => openShopModal(chip.dataset.shop));
+      });
+      document.getElementById("btnCloseShop").addEventListener("click", () => {
+        document.getElementById("modalShop").hidden = true;
+      });
+
+      // Butang petunjuk pada kad soalan
+      document.getElementById("btnShowHint").addEventListener("click", () => {
+        const q = QUESTIONS[state.qIndex];
+        SoundFX.click();
+        showFeedbackModal({
+          tag: "PETUNJUK SOALAN",
+          tagClass: "b-med",
+          heading: "Petunjuk Penyelesaian 💡",
+          body: q.banner,
+          detail: q.hint,
+          btnText: "Faham, Kembali ke Soalan",
+          onAction: () => { document.getElementById("modalFeedback").hidden = true; }
+        });
+      });
+
+      // Borang maklumat murid
+      document.getElementById("studentForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const nama = document.getElementById("inputNama").value.trim();
+        const kelas = document.getElementById("inputKelas").value.trim();
+        const sekolah = document.getElementById("inputSekolah").value.trim();
+        const err = document.getElementById("formError");
+
+        if (!nama || !kelas || !sekolah) {
+          err.hidden = false;
+          SoundFX.wrong();
+          return;
+        }
+        err.hidden = true;
+        SoundFX.click();
+
+        state.student = { nama, kelas, sekolah };
+        state.qIndex = 0;
+        state.score = 0;
+        state.tickets = 0;
+        state.correctCount = 0;
+        state.answeredCount = 0;
+        state.hadWrongOnCurrent = false;
+        state.elapsedSeconds = 0;
+        state.playerPos = { x: 0, z: 12 };
+        state.playing = true;
+
+        const intro = document.getElementById("screenIntro");
+        intro.classList.remove("active");
+        intro.hidden = true;
+
+        document.getElementById("gameHeader").hidden = false;
+        document.getElementById("questionHud").hidden = false;
+        document.getElementById("bottomControls").hidden = false;
+        document.getElementById("crosshair").hidden = false;
+
+        clearInterval(state.timerId);
+        state.timerId = setInterval(() => {
+          if (!state.playing) return;
+          state.elapsedSeconds += 1;
+          document.getElementById("hudTimer").textContent = formatSec(state.elapsedSeconds);
+        }, 1000);
+
+        loadQuestion();
+      });
+
+      // Butang bunyi
+      document.getElementById("btnSoundToggle").addEventListener("click", (e) => {
+        const on = SoundFX.toggle();
+        e.currentTarget.textContent = on ? "🔊" : "🔇";
+        if (on) SoundFX.click();
+      });
+
+      // Butang Grand Finale
+      document.getElementById("btnConfettiAgain").addEventListener("click", () => {
+        SoundFX.fanfare();
+        launchConfetti();
+      });
+
+      document.getElementById("btnRestartAll").addEventListener("click", () => {
+        SoundFX.click();
+        confettiRunning = false;
+        const fin = document.getElementById("screenFinale");
+        fin.classList.remove("active");
+        fin.hidden = true;
+
+        state.qIndex = 0;
+        state.score = 0;
+        state.tickets = 0;
+        state.correctCount = 0;
+        state.answeredCount = 0;
+        state.hadWrongOnCurrent = false;
+        state.elapsedSeconds = 0;
+        state.playerPos = { x: 0, z: 12 };
+        state.playing = true;
+
+        document.getElementById("questionHud").hidden = false;
+        document.getElementById("bottomControls").hidden = false;
+        document.getElementById("crosshair").hidden = false;
+
+        clearInterval(state.timerId);
+        state.timerId = setInterval(() => {
+          if (!state.playing) return;
+          state.elapsedSeconds += 1;
+          document.getElementById("hudTimer").textContent = formatSec(state.elapsedSeconds);
+        }, 1000);
+
+        loadQuestion();
+      });
+    });
+  </script>
+</body>
+</html>
